@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <!-- For the calendar widget, which asks for it when it is added. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Clock apps ask for this before they show their alarms. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 

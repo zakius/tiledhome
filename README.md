@@ -7,11 +7,11 @@ An Android home screen with a dense grid of square tiles, in the spirit of Windo
 - **Bare icons or colored tiles**, with or without titles. Set each for all tiles or for one.
 - **Any number of pages.** The A to Z app list is a page too: move it, or remove it.
 - **Folders**, and app shortcuts when you hold an icon.
-- **Widgets:** a clock with the next alarm, the battery and a month calendar. It doesn't show widgets from other apps.
+- **Widgets:** a clock with the next alarm (with or without the date), your next calendar events, a month and the battery. It doesn't show widgets from other apps.
 - **TalkBack** reads the pages, folders, menus and the app list.
 - **Backup** of pages, settings and icons to a file.
 
-Tiled Home needs Android 10 or later. It has no internet permission, runs no background service and wakes nothing up.
+Tiled Home needs Android 10 or later. It has no internet permission, runs no background service and wakes nothing up. It asks to read your calendar only when you add the calendar widget, and keeps no copy of your events on disk.
 
 ## Install
 
