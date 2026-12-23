@@ -99,7 +99,8 @@ open class GridPage(home: HomeActivity) : ScrollPage(home) {
     private fun arrange() {
         val layout = layout ?: return
         if (width == 0) return
-        drawn = page.tiles.map { tile ->
+        // Row by row, the order in which a screen reader goes through them.
+        drawn = page.tiles.sortedWith(compareBy({ it.y }, { it.x })).map { tile ->
             val bounds = cells(tile)
             val color = tile.color ?: layout.tileColor
             val app = home.apps[tile.app]
@@ -135,6 +136,7 @@ open class GridPage(home: HomeActivity) : ScrollPage(home) {
         }
         scrollTo(scroll)
         invalidate()
+        spoken.changed()
     }
 
     /** The size of the icons on a folder. */
@@ -200,6 +202,21 @@ open class GridPage(home: HomeActivity) : ScrollPage(home) {
     override fun hold(x: Float, y: Float) {
         val tile = at(x, y)?.tile
         if (tile == null) home.showPageMenu(RectF(x, y, x, y)) else home.holdTile(tile, boundsOf(tile), x, y)
+    }
+
+    override val spokenCount get() = drawn.size
+
+    override fun spokenItem(index: Int): SpokenItem {
+        val one = drawn[index]
+        val folder = one.tile.folder
+        val label = when {
+            one.widget != null -> one.widget.describe(context)
+            folder != null -> resources.getString(
+                R.string.folder_spoken, one.tile.title ?: folder.mapNotNull { home.apps[it]?.label }.joinToString(),
+            )
+            else -> home.apps[one.tile.app]?.label ?: resources.getString(R.string.app_missing)
+        }
+        return SpokenItem(label, boundsOf(one.tile))
     }
 
     override fun iconBounds(pkg: String, user: Long): RectF? {

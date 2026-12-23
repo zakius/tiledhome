@@ -3,10 +3,13 @@ package com.zakius.tiledhome
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.os.Bundle
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
@@ -173,6 +176,27 @@ class Pager(context: Context) : ViewGroup(context) {
             canvas.drawCircle(x, height - bottomInset - dot * 3, dot, dotPaint)
             x += step
         }
+    }
+
+    // For screen readers, which can't swipe the way a finger does
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.className = "android.widget.HorizontalScrollView"
+        info.isScrollable = childCount > 1
+        if (current < childCount - 1) info.addAction(AccessibilityAction.ACTION_SCROLL_FORWARD)
+        if (current > 0) info.addAction(AccessibilityAction.ACTION_SCROLL_BACKWARD)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        val page = when (action) {
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> current + 1
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> current - 1
+            else -> return super.performAccessibilityAction(action, arguments)
+        }
+        if (page !in 0 until childCount) return false
+        go(page)
+        return true
     }
 
     private companion object {

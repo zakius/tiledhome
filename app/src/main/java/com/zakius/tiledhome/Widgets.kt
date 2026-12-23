@@ -17,6 +17,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
+import java.util.Date
 import java.util.Locale
 
 /**
@@ -31,6 +32,9 @@ abstract class Widget(val id: String, val title: Int, val w: Int, val h: Int) {
 
     /** Draws the tile into [width] by [height] pixels. [paint] is set up for the tile's text color. */
     abstract fun draw(context: Context, canvas: Canvas, width: Float, height: Float, paint: Paint)
+
+    /** What a screen reader says for the tile. */
+    abstract fun describe(context: Context): String
 
     /** What a tap opens. */
     open fun open(context: Context): Intent? = null
@@ -53,6 +57,11 @@ object Widgets {
     operator fun get(id: String?) = all.find { it.id == id }
 }
 
+private fun today(): String {
+    val locale = Locale.getDefault()
+    return LocalDate.now().format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale))
+}
+
 private val dayChanges = listOf(Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)
 
 object ClockWidget : Widget("clock", R.string.widget_clock, 4, 2) {
@@ -61,27 +70,21 @@ object ClockWidget : Widget("clock", R.string.widget_clock, 4, 2) {
     override fun draw(context: Context, canvas: Canvas, width: Float, height: Float, paint: Paint) {
         val locale = Locale.getDefault()
         val time = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
-        val date = DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM")
         paint.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
         canvas.fit(LocalTime.now().format(DateTimeFormatter.ofPattern(time, locale)), 0f, 0f, width, height * 0.64f, paint)
         paint.typeface = Typeface.DEFAULT
-        val today = LocalDate.now().format(DateTimeFormatter.ofPattern(date, locale))
-        canvas.fit(today, width * 0.05f, height * 0.64f, width * 0.95f, height * 0.82f, paint)
+        canvas.fit(today(), width * 0.05f, height * 0.64f, width * 0.95f, height * 0.82f, paint)
         drawAlarm(context, canvas, width, height * 0.82f, height * 0.98f, paint)
     }
 
     /** The next alarm. Its line stays empty without one, so that the rest never moves. */
     private fun drawAlarm(context: Context, canvas: Canvas, width: Float, top: Float, bottom: Float, paint: Paint) {
-        val alarm = context.getSystemService(AlarmManager::class.java).nextAlarmClock ?: return
-        val time = Instant.ofEpochMilli(alarm.triggerTime).atZone(ZoneId.systemDefault())
-        val hours = if (DateFormat.is24HourFormat(context)) "Hm" else "hm"
-        val skeleton = if (time.toLocalDate() == LocalDate.now()) hours else "EEE$hours"
-        val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)
+        val alarm = alarm(context) ?: return
         val size = bottom - top
-        canvas.fit(time.format(DateTimeFormatter.ofPattern(pattern)), width * 0.05f + size, top, width * 0.95f, bottom, paint)
+        canvas.fit(alarm, width * 0.05f + size, top, width * 0.95f, bottom, paint)
 
         // A small clock in front of the time.
-        val x = width / 2 - paint.measureText(time.format(DateTimeFormatter.ofPattern(pattern))) / 2 - size * 0.05f
+        val x = width / 2 - paint.measureText(alarm) / 2 - size * 0.05f
         val y = (top + bottom) / 2
         val radius = size * 0.28f
         paint.style = Paint.Style.STROKE
@@ -92,6 +95,19 @@ object ClockWidget : Widget("clock", R.string.widget_clock, 4, 2) {
         paint.style = Paint.Style.FILL
     }
 
+    private fun alarm(context: Context): String? {
+        val alarm = context.getSystemService(AlarmManager::class.java).nextAlarmClock ?: return null
+        val time = Instant.ofEpochMilli(alarm.triggerTime).atZone(ZoneId.systemDefault())
+        val hours = if (DateFormat.is24HourFormat(context)) "Hm" else "hm"
+        val skeleton = if (time.toLocalDate() == LocalDate.now()) hours else "EEE$hours"
+        return time.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)))
+    }
+
+    override fun describe(context: Context): String {
+        val now = "${DateFormat.getTimeFormat(context).format(Date())}, ${today()}"
+        return alarm(context)?.let { context.getString(R.string.clock_spoken, now, it) } ?: now
+    }
+
     override fun open(context: Context) = Intent(AlarmClock.ACTION_SHOW_ALARMS)
 }
 
@@ -99,10 +115,8 @@ object BatteryWidget : Widget("battery", R.string.widget_battery, 1, 1) {
     override val redrawOn = listOf(Intent.ACTION_BATTERY_CHANGED)
 
     override fun draw(context: Context, canvas: Canvas, width: Float, height: Float, paint: Paint) {
-        // Android keeps the last battery broadcast, so asking for it needs no receiver.
-        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
-        val scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-        val percent = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / scale
+        val battery = battery(context) ?: return
+        val percent = percent(battery)
         val charging = battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
 
         val stroke = minOf(width, height) * 0.06f
@@ -126,6 +140,14 @@ object BatteryWidget : Widget("battery", R.string.widget_battery, 1, 1) {
         val inside = radius * 0.72f
         canvas.fit("$percent", x - inside, y - inside, x + inside, y + inside, paint)
     }
+
+    /** Android keeps the last battery broadcast, so asking for it needs no receiver. */
+    private fun battery(context: Context) = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+
+    private fun percent(battery: Intent) =
+        battery.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+
+    override fun describe(context: Context) = context.getString(R.string.battery_spoken, battery(context)?.let(::percent) ?: 0)
 
     override fun open(context: Context) = Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
 }
@@ -170,6 +192,8 @@ object MonthWidget : Widget("month", R.string.widget_month, 4, 3) {
             }
         }
     }
+
+    override fun describe(context: Context) = context.getString(R.string.month_spoken, today())
 
     override fun open(context: Context): Intent =
         Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)

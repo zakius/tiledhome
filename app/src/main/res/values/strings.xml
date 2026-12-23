@@ -72,4 +72,33 @@
     <string name="picture">Picture</string>
     <string name="picture_failed">Couldn\'t open this picture</string>
     <string name="search_icons">Search icons</string>
+
+    <!-- Only for screen readers -->
+    <string name="page_spoken">Page %1$d of %2$d</string>
+    <string name="menu">Menu</string>
+    <string name="folder">Folder</string>
+    <string name="folder_spoken">%s, folder</string>
+    <string name="app_missing">App not installed</string>
+    <string name="clock_spoken">%1$s, next alarm %2$s</string>
+    <string name="battery_spoken">Battery, %d percent</string>
+    <string name="month_spoken">Calendar, %s</string>
+    <!-- In the order of Menu.colors -->
+    <string-array name="color_names">
+        <item>No color</item>
+        <item>Cyan</item>
+        <item>Cobalt</item>
+        <item>Indigo</item>
+        <item>Violet</item>
+        <item>Magenta</item>
+        <item>Red</item>
+        <item>Orange</item>
+        <item>Yellow</item>
+        <item>Green</item>
+        <item>Emerald</item>
+        <item>Teal</item>
+        <item>Steel</item>
+        <item>Dark gray</item>
+        <item>See-through black</item>
+        <item>See-through white</item>
+    </string-array>
 </resources>

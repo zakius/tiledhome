@@ -39,6 +39,7 @@ class Menu(private val home: HomeActivity) : FrameLayout(home) {
 
     init {
         visibility = GONE
+        accessibilityPaneTitle = resources.getString(R.string.menu)
         addView(scroller, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }
 
@@ -62,11 +63,13 @@ class Menu(private val home: HomeActivity) : FrameLayout(home) {
         }
         scroller.scrollTo(0, 0)
         visibility = VISIBLE
+        home.hideWhatIsCovered()
     }
 
     fun close() {
         visibility = GONE
         panel.removeAllViews()
+        home.hideWhatIsCovered()
     }
 
     private fun row(item: MenuItem, color: Int) = TextView(context).apply {
@@ -147,6 +150,7 @@ class Menu(private val home: HomeActivity) : FrameLayout(home) {
             val size = (30 * density).toInt()
             val space = (3 * density).toInt()
             val all = LinearLayout(home).apply { orientation = LinearLayout.VERTICAL }
+            val names = home.resources.getStringArray(R.array.color_names)
             for (line in colors.chunked(8)) {
                 val row = LinearLayout(home)
                 for (color in line) {
@@ -155,6 +159,7 @@ class Menu(private val home: HomeActivity) : FrameLayout(home) {
                             setColor(color)
                             setStroke(density.toInt(), 0x80888888.toInt())
                         }
+                        contentDescription = names[colors.indexOf(color)]
                         setOnClickListener { onPick(color) }
                     }
                     row.addView(swatch, LinearLayout.LayoutParams(size, size).apply { setMargins(space, space, space, space) })

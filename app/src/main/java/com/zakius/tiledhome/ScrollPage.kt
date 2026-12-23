@@ -1,10 +1,13 @@
 package com.zakius.tiledhome
 
 import android.graphics.RectF
+import android.os.Bundle
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.widget.OverScroller
 import kotlin.math.abs
 
@@ -42,6 +45,7 @@ abstract class ScrollPage(protected val home: HomeActivity) : View(home) {
         if (new == scroll) return
         scroll = new
         invalidate()
+        spoken.changed()
     }
 
     fun stopScrolling() = scroller.forceFinished(true)
@@ -115,6 +119,47 @@ abstract class ScrollPage(protected val home: HomeActivity) : View(home) {
             scrollTo(scroller.currY.toFloat())
             postInvalidateOnAnimation()
         }
+    }
+
+    // For screen readers
+
+    protected abstract val spokenCount: Int
+    protected abstract fun spokenItem(index: Int): SpokenItem
+
+    protected val spoken by lazy(LazyThreadSafetyMode.NONE) {
+        SpokenItems(this, { spokenCount }, ::spokenItem, ::tap, ::holdSpoken)
+    }
+
+    /** Leaves the app's shortcuts the time to load that they have while a finger rests. */
+    private fun holdSpoken(x: Float, y: Float) {
+        press(x, y)
+        prepareHold()
+        postDelayed({
+            release()
+            hold(x, y)
+        }, 300)
+    }
+
+    override fun getAccessibilityNodeProvider() = spoken
+
+    override fun dispatchHoverEvent(event: MotionEvent) = spoken.hover(event) || super.dispatchHoverEvent(event)
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.isScrollable = maxScroll > 0
+        if (scroll < maxScroll) info.addAction(AccessibilityAction.ACTION_SCROLL_FORWARD)
+        if (scroll > 0) info.addAction(AccessibilityAction.ACTION_SCROLL_BACKWARD)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        val step = (height - paddingTop - paddingBottom) * 0.8f
+        val before = scroll
+        when (action) {
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> scrollBy(step)
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> scrollBy(-step)
+            else -> return super.performAccessibilityAction(action, arguments)
+        }
+        return scroll != before
     }
 
     /** Where the icon of an app is on screen, or null when it isn't. */

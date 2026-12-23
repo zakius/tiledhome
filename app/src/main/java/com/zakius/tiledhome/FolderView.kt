@@ -60,6 +60,7 @@ class FolderView(private val home: HomeActivity) : FrameLayout(home) {
 
     init {
         visibility = GONE
+        accessibilityPaneTitle = resources.getString(R.string.folder)
         panel.addView(name, LinearLayout.LayoutParams.MATCH_PARENT, (52 * density).toInt())
         name.setPadding((20 * density).toInt(), 0, (20 * density).toInt(), 0)
         addView(panel, LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
@@ -75,6 +76,7 @@ class FolderView(private val home: HomeActivity) : FrameLayout(home) {
         this.anchor = anchor
         name.setText(folder.title)
         visibility = VISIBLE
+        home.hideWhatIsCovered()
         fill()
     }
 
@@ -120,6 +122,7 @@ class FolderView(private val home: HomeActivity) : FrameLayout(home) {
         val folder = folder ?: return
         this.folder = null
         visibility = GONE
+        home.hideWhatIsCovered()
         if (name.hasFocus()) leaveName()
         val title = name.text.toString().trim().ifEmpty { null }
         if (title != folder.title && home.layout.pages.getOrNull(onPage)?.tiles?.contains(folder) == true) {

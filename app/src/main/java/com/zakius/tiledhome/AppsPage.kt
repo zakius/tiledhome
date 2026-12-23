@@ -90,6 +90,7 @@ class AppsPage(private val home: HomeActivity) : FrameLayout(home) {
 
     private fun showLetters(show: Boolean) {
         letters.visibility = if (show) VISIBLE else GONE
+        list.importantForAccessibility = if (show) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
 
     /** Clears the search and closes what is open. False if there was nothing to do. */
@@ -178,6 +179,7 @@ class AppList(home: HomeActivity, private val onLetter: (String) -> Unit) : Scro
         pressed = null
         scrollTo(scroll)
         invalidate()
+        spoken.changed()
     }
 
     override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
@@ -245,6 +247,13 @@ class AppList(home: HomeActivity, private val onLetter: (String) -> Unit) : Scro
         home.holdApp(row.app!!.id, iconBounds(row), x, y)
     }
 
+    override val spokenCount get() = rows.size
+
+    override fun spokenItem(index: Int): SpokenItem {
+        val row = rows[index]
+        return SpokenItem(row.app?.label ?: row.letter, boundsOf(row), heading = row.app == null)
+    }
+
     override fun iconBounds(pkg: String, user: Long): RectF? {
         val row = rows.find { it.app?.id?.pkg == pkg && it.app.id.user == user } ?: return null
         return iconBounds(row).takeIf { it.top >= paddingTop && it.bottom <= height - paddingBottom }
@@ -305,6 +314,19 @@ class Letters(home: HomeActivity, private val list: AppList, private val onDone:
         get() = minOf(72 * resources.displayMetrics.density, (height - paddingTop - paddingBottom).toFloat() / rowCount.coerceAtLeast(1))
     private val top get() = height - paddingBottom - rowCount * cellHeight
 
+    private val spoken by lazy(LazyThreadSafetyMode.NONE) { SpokenItems(this, { list.letters.size }, ::spokenItem, ::tap) }
+
+    private fun spokenItem(index: Int): SpokenItem {
+        val cellWidth = width.toFloat() / columns
+        val left = cellWidth * (index % columns)
+        val above = top + cellHeight * (index / columns)
+        return SpokenItem(list.letters[index], RectF(left, above, left + cellWidth, above + cellHeight))
+    }
+
+    override fun getAccessibilityNodeProvider() = spoken
+
+    override fun dispatchHoverEvent(event: MotionEvent) = spoken.hover(event) || super.dispatchHoverEvent(event)
+
     override fun onDraw(canvas: Canvas) {
         val cellWidth = width.toFloat() / columns
         list.letters.forEachIndexed { i, letter ->
@@ -315,12 +337,14 @@ class Letters(home: HomeActivity, private val list: AppList, private val onDone:
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_UP) {
-            val column = (event.x * columns / width).toInt().coerceIn(0, columns - 1)
-            val row = Math.floorDiv((event.y - top).toInt(), cellHeight.toInt())
-            if (row >= 0) list.letters.getOrNull(row * columns + column)?.let(list::jumpTo)
-            onDone()
-        }
+        if (event.actionMasked == MotionEvent.ACTION_UP) tap(event.x, event.y)
         return true
+    }
+
+    private fun tap(x: Float, y: Float) {
+        val column = (x * columns / width).toInt().coerceIn(0, columns - 1)
+        val row = Math.floorDiv((y - top).toInt(), cellHeight.toInt())
+        if (row >= 0) list.letters.getOrNull(row * columns + column)?.let(list::jumpTo)
+        onDone()
     }
 }
