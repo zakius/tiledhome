@@ -217,7 +217,8 @@ class AppList(home: HomeActivity, private val onLetter: (String) -> Unit) : Scro
         return if (found < 0) -found - 1 else found
     }
 
-    private fun at(y: Float) = rows.getOrNull(indexAt(y + scroll - paddingTop))?.takeIf { it.app != null }
+    /** The app at a height on the screen. Rows also reach under the search bar and the status bar, where they don't count. */
+    private fun at(y: Float) = if (y < paddingTop || y > height - paddingBottom) null else rows.getOrNull(indexAt(y + scroll - paddingTop))?.takeIf { it.app != null }
 
     override fun press(x: Float, y: Float) {
         pressed = at(y)

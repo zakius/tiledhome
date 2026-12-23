@@ -18,6 +18,7 @@ import android.os.Looper
 import android.os.UserManager
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.lang.ref.WeakReference
 import java.nio.channels.FileChannel
 import java.security.MessageDigest
@@ -35,6 +36,10 @@ class Icons(private val context: Context, private val store: Store) {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val folder = File(context.cacheDir, "icons").apply { mkdirs() }
+
+    /** Counts [clear], so that an icon drawn before it isn't kept after it. */
+    @Volatile
+    private var round = 0
 
     /** Icons in use. Only for the main thread. */
     private val loaded = HashMap<String, WeakReference<Bitmap>>()
@@ -56,9 +61,10 @@ class Icons(private val context: Context, private val store: Store) {
         val file = "${hash(app.toString())}-${hash(source)}-$size"
         loaded[file]?.get()?.let { return it }
         if (now) read(file, size)?.let { return keep(file, it) }
+        val asked = round
         worker.execute {
-            val icon = read(file, size) ?: draw(app, source, size)?.also { write(file, it) } ?: return@execute
-            main.post { onReady(keep(file, icon)) }
+            val icon = read(file, size) ?: drawSafely(app, source, size)?.also { if (asked == round) write(file, it) } ?: return@execute
+            main.post { if (asked == round) onReady(keep(file, icon)) }
         }
         return null
     }
@@ -70,19 +76,24 @@ class Icons(private val context: Context, private val store: Store) {
         return icon
     }
 
-    /** Drops the icons of an app that was updated. */
+    /** Drops the icons of an app that was updated. Not for the main thread. */
     fun forget(app: AppId) {
         val prefix = hash(app.toString())
-        worker.execute { folder.listFiles().orEmpty().filter { it.name.startsWith(prefix) }.forEach { it.delete() } }
+        folder.listFiles().orEmpty().filter { it.name.startsWith(prefix) }.forEach { it.delete() }
         main.post { loaded.keys.removeAll { it.startsWith(prefix) } }
     }
 
     /** Drops all icons, for when their size or pack has changed. */
     fun clear() {
+        round++
         loaded.clear()
+        // Moved aside at once, because whoever calls this asks for the new icons next.
+        val old = File(context.cacheDir, "icons.old.$round")
+        folder.renameTo(old)
+        folder.mkdirs()
         worker.execute {
             pack = null
-            folder.listFiles().orEmpty().forEach { it.delete() }
+            old.deleteRecursively()
         }
     }
 
@@ -90,8 +101,13 @@ class Icons(private val context: Context, private val store: Store) {
         val file = File(folder, name)
         if (file.length() != size * size * 4L) return null
         val icon = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        FileInputStream(file).channel.use {
-            icon.copyPixelsFromBuffer(it.map(FileChannel.MapMode.READ_ONLY, 0, file.length()))
+        try {
+            FileInputStream(file).channel.use {
+                icon.copyPixelsFromBuffer(it.map(FileChannel.MapMode.READ_ONLY, 0, size * size * 4L))
+            }
+        } catch (_: IOException) {
+            // Android may empty the cache folder at any time.
+            return null
         }
         return icon
     }
@@ -101,8 +117,23 @@ class Icons(private val context: Context, private val store: Store) {
         icon.copyPixelsToBuffer(pixels)
         // Written aside first, so that a process killed midway leaves no half icon behind.
         val new = File(folder, "new")
-        new.writeBytes(pixels.array())
-        new.renameTo(File(folder, name))
+        try {
+            new.writeBytes(pixels.array())
+            new.renameTo(File(folder, name))
+        } catch (_: IOException) {
+            // Out of space: the icon is drawn again next time.
+        }
+    }
+
+    /** An icon pack is another app's data, which can be broken in any way. Then the app keeps its own icon. */
+    private fun drawSafely(app: AppId, source: String, size: Int) = try {
+        draw(app, source, size)
+    } catch (_: Exception) {
+        try {
+            draw(app, "app", size)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun draw(app: AppId, source: String, size: Int): Bitmap? {

@@ -29,6 +29,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
@@ -103,14 +104,15 @@ class HomeActivity : Activity() {
         showLayout()
         pager.jump(layout.home)
         apps.onChange = {
-            if (app.store.isNew) {
-                layout = startingLayout()
-                listenForWidgets()
-            }
+            fillNewLayout()
             showLayout(force = true)
         }
         // After the first frame, which shows what was there last time.
-        root.post { apps.refresh() }
+        root.post {
+            // The apps are known by now if only the layout was lost.
+            fillNewLayout()
+            apps.refresh()
+        }
     }
 
     override fun onDestroy() {
@@ -157,7 +159,7 @@ class HomeActivity : Activity() {
     }
 
     private fun redrawWidgets() {
-        for (grid in grids()) if (grid.page.tiles.any { it.widget != null }) grid.invalidate()
+        grids().forEach { it.redrawWidgets() }
     }
 
     /**
@@ -277,6 +279,7 @@ class HomeActivity : Activity() {
         for (i in before until wanted.size - after) {
             pager.addView(if (wanted[i]) kept ?: AppsPage(this) else GridPage(this), i)
         }
+        if (pager.current >= pager.childCount) pager.jump(pager.childCount - 1)
         passInsets()
     }
 
@@ -307,6 +310,8 @@ class HomeActivity : Activity() {
             startActivity(intent)
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, R.string.cannot_open, Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(this, R.string.cannot_open, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -336,6 +341,9 @@ class HomeActivity : Activity() {
             items.get(16, TimeUnit.MILLISECONDS)
         } catch (_: TimeoutException) {
             emptyList()
+        } catch (_: ExecutionException) {
+            // Android refuses when the profile is locked or another app has become the default home app.
+            emptyList()
         }
     }
 
@@ -364,7 +372,11 @@ class HomeActivity : Activity() {
     fun holdFolderApp(page: Int, inFolder: Tile, id: AppId, bounds: RectF, x: Float, y: Float) {
         heldX = x
         heldY = y
-        val take = { layout: Layout -> layout.withoutFolderApp(page, inFolder, id) }
+        // Found by its place, because closing the folder may give it a new name.
+        val take = { layout: Layout ->
+            val now = layout.pages[page].tiles.find { it.x == inFolder.x && it.y == inFolder.y && it.folder != null }
+            if (now == null) layout else layout.withoutFolderApp(page, now, id)
+        }
         held = {
             folder.close()
             drag.startApp(id, heldX, heldY, take)
@@ -380,21 +392,27 @@ class HomeActivity : Activity() {
         menu.show(bounds, items)
     }
 
-    /** The rest of the touch that held something. */
+    /**
+     * The rest of the touch that held something, in the screen's coordinates: those of the page it began on are wrong
+     * once that page has moved away. The finger that holds is the first one; what others do doesn't matter.
+     */
     fun moveHeld(event: MotionEvent) {
+        val x = event.rawX
+        val y = event.rawY
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 val start = held
-                if (start != null && hypot(event.x - heldX, event.y - heldY) > ViewConfiguration.get(this).scaledTouchSlop) {
+                if (start != null && hypot(x - heldX, y - heldY) > ViewConfiguration.get(this).scaledTouchSlop) {
                     held = null
                     menu.close()
                     start()
                 }
-                if (drag.active) drag.move(event.x, event.y)
+                if (drag.active) drag.move(x, y)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_UP -> {
+                if (event.actionIndex != 0) return
                 held = null
-                drag.end(drop = event.actionMasked == MotionEvent.ACTION_UP)
+                drag.end(drop = event.actionMasked != MotionEvent.ACTION_CANCEL)
             }
         }
     }
@@ -530,29 +548,39 @@ class HomeActivity : Activity() {
 
     // Icons
 
-    private var iconFor: Triple<AppId, Int?, Tile?>? = null
-
+    /** Picks an icon for a tile, or for an app everywhere if there is no tile. */
     private fun pickIcon(id: AppId, page: Int?, tile: Tile?) {
-        iconFor = Triple(id, page, tile)
-        startActivityForResult(
-            Intent(this, IconPickerActivity::class.java).putExtra(IconPickerActivity.LABEL, apps[id]?.label ?: ""), PICK_ICON,
-        )
+        // The picker returns its intent, so that this activity needn't outlive it.
+        val intent = Intent(this, IconPickerActivity::class.java)
+            .putExtra(IconPickerActivity.LABEL, apps[id]?.label ?: "")
+            .putExtra(ICON_APP, id.toString())
+        if (page != null && tile != null) intent.putExtra(ICON_TILE, intArrayOf(page, tile.x, tile.y))
+        startActivityForResult(intent, PICK_ICON)
     }
 
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         if (request != PICK_ICON || result != RESULT_OK || data == null) return
-        val (id, page, tile) = iconFor ?: return
+        val id = data.getStringExtra(ICON_APP) ?: return
         val choice = data.getStringExtra(IconPickerActivity.CHOICE)
-        layout = if (page != null && tile != null) {
+        val place = data.getIntArrayExtra(ICON_TILE)
+        layout = if (place != null) {
+            val (page, x, y) = place
+            val tile = layout.pages.getOrNull(page)?.tiles?.find { it.x == x && it.y == y } ?: return
             layout.withTile(page, tile, tile.copy(icon = choice))
         } else if (choice == null) {
-            layout.copy(appIcons = layout.appIcons - id.toString())
+            layout.copy(appIcons = layout.appIcons - id)
         } else {
-            layout.copy(appIcons = layout.appIcons + (id.toString() to choice))
+            layout.copy(appIcons = layout.appIcons + (id to choice))
         }
     }
 
     // The first start
+
+    private fun fillNewLayout() {
+        if (!app.store.isNew || apps.list.isEmpty()) return
+        layout = startingLayout()
+        listenForWidgets()
+    }
 
     /** The clock, the phone's main apps in the bottom row, and the app list on the next page. */
     private fun startingLayout(): Layout {
@@ -575,6 +603,10 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        root.post(::offerToBeDefault)
+    }
+
+    private fun offerToBeDefault() {
         val roles = getSystemService(RoleManager::class.java)
         if (!roles.isRoleAvailable(RoleManager.ROLE_HOME) || roles.isRoleHeld(RoleManager.ROLE_HOME)) return
         showNotice(getString(R.string.make_default), 10_000) {
@@ -585,5 +617,7 @@ class HomeActivity : Activity() {
 
     private companion object {
         const val PICK_ICON = 1
+        const val ICON_APP = "app"
+        const val ICON_TILE = "tile"
     }
 }

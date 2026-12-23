@@ -97,7 +97,12 @@ class IconPickerActivity : Activity() {
     }
 
     private fun open(pkg: String) = worker.execute {
-        val opened = IconPack(this, pkg)
+        val opened = try {
+            IconPack(this, pkg)
+        } catch (_: Exception) {
+            // Broken, or uninstalled a moment ago.
+            return@execute
+        }
         // Icons named after the app come first. Names use underscores: "google_maps".
         val words = Search.fold(intent.getStringExtra(LABEL)!!).split(Regex("[^a-z0-9]+")).filter { it.length > 2 }
         val sorted = opened.names().sortedByDescending { name -> words.count { it in name } }
@@ -134,7 +139,11 @@ class IconPickerActivity : Activity() {
             worker.execute {
                 // Scrolled past before its turn came.
                 if (view.tag != name) return@execute
-                val icon = from.load(name)?.let { Icons.bitmap(it, (48 * density).toInt()) } ?: return@execute
+                val icon = try {
+                    from.load(name)?.let { Icons.bitmap(it, (48 * density).toInt()) }
+                } catch (_: Exception) {
+                    null
+                } ?: return@execute
                 runOnUiThread { if (view.tag == name) view.setImageBitmap(icon) }
             }
             return view
@@ -163,7 +172,7 @@ class IconPickerActivity : Activity() {
     }
 
     private fun finishWith(choice: String?) {
-        setResult(RESULT_OK, Intent().putExtra(CHOICE, choice))
+        setResult(RESULT_OK, Intent(intent).putExtra(CHOICE, choice))
         finish()
     }
 

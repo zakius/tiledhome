@@ -99,16 +99,16 @@ abstract class ScrollPage(protected val home: HomeActivity) : View(home) {
             holding = false
         }
         gestures.onTouchEvent(event)
-        if (holding) onHeldMove(event)
-        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
-            release()
-            holding = false
+        if (holding) home.moveHeld(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                release()
+                holding = false
+            }
+            MotionEvent.ACTION_POINTER_UP -> if (event.actionIndex == 0) holding = false
         }
         return true
     }
-
-    /** The rest of a touch that held something. */
-    protected open fun onHeldMove(event: MotionEvent) = home.moveHeld(event)
 
     override fun computeScroll() {
         if (scroller.computeScrollOffset()) {

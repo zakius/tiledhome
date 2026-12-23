@@ -17,6 +17,7 @@ import android.os.UserHandle
 import android.os.UserManager
 import android.widget.Toast
 import java.io.File
+import java.io.IOException
 import java.text.Collator
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -41,6 +42,8 @@ class Apps(private val context: Context, private val store: Store, private val i
 
     var list: List<InstalledApp> = readFile()
         private set
+
+    @Volatile
     private var byId = list.associateBy { it.id }
 
     /** Called on the main thread after [list] or an app's icon has changed. */
@@ -101,42 +104,47 @@ class Apps(private val context: Context, private val store: Store, private val i
         val collator = Collator.getInstance()
         // Digits and symbols sort first, under "#".
         found.sortWith(compareBy<InstalledApp> { it.letter != "#" }.thenBy(collator) { it.label })
-        val changed = found != list
-        if (changed) writeFile(language, found)
         main.post {
+            if (found == list) return@post
             list = found
             byId = found.associateBy { it.id }
-            if (changed) onChange()
+            worker.execute { writeFile(language, found) }
+            onChange()
         }
     }
 
     private fun readLanguage() = if (file.exists()) file.useLines { it.firstOrNull() } else null
 
+    /** The apps as they were last time. Without a whole file there are none, until [refresh] is done. */
     private fun readFile(): List<InstalledApp> {
         if (!file.exists()) return emptyList()
-        return file.readLines().drop(1).map { line ->
-            val (id, stamp, letter, label) = line.split('\t')
-            InstalledApp(AppId.parse(id), stamp, letter, label)
-        }
+        val lines = file.readLines().drop(1).map { it.split('\t') }
+        if (lines.any { it.size != 4 }) return emptyList()
+        return lines.map { (id, stamp, letter, label) -> InstalledApp(AppId.parse(id), stamp, letter, label) }
     }
 
     private fun writeFile(language: String, apps: List<InstalledApp>) {
         val text = apps.joinToString("\n", "$language\n") { "${it.id}\t${it.stamp}\t${it.letter}\t${it.label}" }
         val new = File(context.filesDir, "apps.tsv.new")
-        new.writeText(text)
-        new.renameTo(file)
+        try {
+            new.writeText(text)
+            new.renameTo(file)
+        } catch (_: IOException) {
+            // Out of space: the next start begins with the older list.
+        }
     }
 
     private fun serial(user: UserHandle) = userManager.getSerialNumberForUser(user)
 
+    /** The app's profile, or null if it has been removed. */
     fun user(id: AppId): UserHandle? = userManager.getUserForSerialNumber(id.user)
 
     fun launch(id: AppId, from: Rect, options: Bundle?) = tryToOpen {
-        launcherApps.startMainActivity(ComponentName(id.pkg, id.cls), user(id), from, options)
+        launcherApps.startMainActivity(ComponentName(id.pkg, id.cls), user(id) ?: throw ActivityNotFoundException(), from, options)
     }
 
     fun showInfo(id: AppId, from: Rect) = tryToOpen {
-        launcherApps.startAppDetailsActivity(ComponentName(id.pkg, id.cls), user(id), from, null)
+        launcherApps.startAppDetailsActivity(ComponentName(id.pkg, id.cls), user(id) ?: throw ActivityNotFoundException(), from, null)
     }
 
     fun launch(shortcut: ShortcutInfo, from: Rect) = tryToOpen { launcherApps.startShortcut(shortcut, from, null) }

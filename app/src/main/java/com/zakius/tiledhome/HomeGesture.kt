@@ -30,8 +30,15 @@ class HomeGesture private constructor(val app: ComponentName, val user: UserHand
     }
 
     companion object {
+        fun from(intent: Intent): HomeGesture? = try {
+            read(intent)
+        } catch (_: RuntimeException) {
+            // Any app can start the home screen, with extras that Android fails to unpack.
+            null
+        }
+
         @Suppress("DEPRECATION") // The typed getters are only in Android 13 and later.
-        fun from(intent: Intent): HomeGesture? {
+        private fun read(intent: Intent): HomeGesture? {
             val extras = intent.getBundleExtra("gesture_nav_contract_v1") ?: return null
             val app = extras.getParcelable<ComponentName>(Intent.EXTRA_COMPONENT_NAME) ?: return null
             val user = extras.getParcelable<UserHandle>(Intent.EXTRA_USER) ?: return null
