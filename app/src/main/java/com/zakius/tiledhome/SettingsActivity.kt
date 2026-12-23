@@ -1,0 +1,200 @@
+package com.zakius.tiledhome
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.role.RoleManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONException
+import java.io.IOException
+import java.time.LocalDate
+
+class SettingsActivity : Activity() {
+    private val app get() = application as App
+    private val density get() = resources.displayMetrics.density
+    private lateinit var rows: LinearLayout
+
+    /** Changes a setting. Icons are kept per size and pack, so most changes start them afresh. */
+    private fun change(clearIcons: Boolean = false, change: (Layout) -> Layout) {
+        app.store.layout = change(app.store.layout)
+        if (clearIcons) app.icons.clear()
+    }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroller = ScrollView(this).apply {
+            clipToPadding = false
+            fitsSystemWindows = true
+            addView(rows)
+        }
+        setContentView(scroller)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        fill()
+    }
+
+    private fun fill() {
+        val layout = app.store.layout
+        rows.removeAllViews()
+
+        val roles = getSystemService(RoleManager::class.java)
+        if (roles.isRoleAvailable(RoleManager.ROLE_HOME) && !roles.isRoleHeld(RoleManager.ROLE_HOME)) {
+            row(R.string.set_default, getString(R.string.set_default_why)) {
+                startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME), SET_DEFAULT)
+            }
+        }
+        slider(R.string.columns, 3..14, layout.columns) { value -> change(clearIcons = true) { it.withColumns(value) } }
+        slider(R.string.icon_size, 40..100, layout.iconPercent, "%") { value ->
+            change(clearIcons = true) { it.copy(iconPercent = value) }
+        }
+        val pack = layout.iconPack?.let { IconPack.installed(this)[it] } ?: getString(R.string.no_icon_pack)
+        row(R.string.icon_pack, pack) { choosePack() }
+        rows.addView(Switch(this).apply {
+            setText(R.string.show_titles)
+            textSize = 16f
+            isChecked = layout.showTitles
+            style(this)
+            setOnCheckedChangeListener { _, on -> change(clearIcons = true) { it.copy(showTitles = on) } }
+        })
+        row(R.string.tile_background, getString(R.string.tile_background_why))
+        rows.addView(Menu.swatches(this) { color -> change(clearIcons = true) { it.copy(tileColor = color) } }.apply {
+            setPadding((21 * density).toInt(), 0, 0, (12 * density).toInt())
+        })
+        row(R.string.back_up, getString(R.string.back_up_why)) {
+            val name = "tiledhome-${LocalDate.now()}.json"
+            startActivityForResult(
+                Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, name), BACK_UP,
+            )
+        }
+        row(R.string.restore, getString(R.string.restore_why)) {
+            // Many file apps don't know the type of a .json file.
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), RESTORE)
+        }
+    }
+
+    private fun style(view: View) {
+        val space = (24 * density).toInt()
+        view.setPadding(space, (12 * density).toInt(), space, (12 * density).toInt())
+        view.minimumHeight = (56 * density).toInt()
+    }
+
+    private fun row(title: Int, detail: String, onClick: (() -> Unit)? = null) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            style(this)
+            addView(TextView(context).apply {
+                setText(title)
+                textSize = 16f
+                setTextColor(color(android.R.attr.textColorPrimary))
+            })
+            addView(TextView(context).apply {
+                text = detail
+                textSize = 13f
+            })
+        }
+        if (onClick != null) {
+            val touch = TypedValue()
+            theme.resolveAttribute(android.R.attr.selectableItemBackground, touch, true)
+            row.setBackgroundResource(touch.resourceId)
+            row.setOnClickListener { onClick() }
+        }
+        rows.addView(row)
+    }
+
+    private fun color(attribute: Int) = obtainStyledAttributes(intArrayOf(attribute)).run {
+        getColor(0, 0).also { recycle() }
+    }
+
+    private fun slider(title: Int, range: IntRange, value: Int, unit: String = "", onSet: (Int) -> Unit) {
+        val label = TextView(this).apply {
+            textSize = 16f
+            setTextColor(color(android.R.attr.textColorPrimary))
+        }
+        fun show(now: Int) {
+            label.text = getString(R.string.setting_value, getString(title), "$now$unit")
+        }
+        show(value)
+        val bar = SeekBar(this).apply {
+            min = range.first
+            max = range.last
+            progress = value
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, now: Int, fromUser: Boolean) = show(now)
+                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar) = onSet(bar.progress)
+            })
+        }
+        rows.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            style(this)
+            addView(label)
+            addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (40 * density).toInt()))
+        })
+    }
+
+    private fun choosePack() {
+        val packs = IconPack.installed(this).toList().sortedBy { it.second.lowercase() }
+        val names = listOf(getString(R.string.no_icon_pack)) + packs.map { it.second }
+        val current = packs.indexOfFirst { it.first == app.store.layout.iconPack } + 1
+        AlertDialog.Builder(this).setTitle(R.string.icon_pack)
+            .setSingleChoiceItems(names.toTypedArray(), current) { dialog, i ->
+                change(clearIcons = true) { it.copy(iconPack = packs.getOrNull(i - 1)?.first) }
+                dialog.dismiss()
+                fill()
+            }.show()
+    }
+
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        val file = data?.data
+        if (result != RESULT_OK || file == null) return
+        when (request) {
+            BACK_UP -> backUp(file)
+            RESTORE -> restore(file)
+        }
+    }
+
+    private fun backUp(file: Uri) = say(
+        try {
+            contentResolver.openOutputStream(file, "wt")!!.use { it.write(app.store.backup().toByteArray()) }
+            R.string.backed_up
+        } catch (_: IOException) {
+            R.string.back_up_failed
+        },
+    )
+
+    private fun restore(file: Uri) = say(
+        try {
+            app.store.restore(contentResolver.openInputStream(file)!!.use { it.readBytes().decodeToString() })
+            app.icons.clear()
+            fill()
+            R.string.restored
+        } catch (_: IOException) {
+            R.string.restore_failed
+        } catch (_: JSONException) {
+            R.string.restore_failed
+        },
+    )
+
+    private fun say(message: Int) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+    private companion object {
+        const val SET_DEFAULT = 1
+        const val BACK_UP = 2
+        const val RESTORE = 3
+    }
+}

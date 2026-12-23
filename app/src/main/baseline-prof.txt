@@ -1,0 +1,2 @@
+HSPLcom/zakius/tiledhome/**->**(**)**
+Lcom/zakius/tiledhome/**;
