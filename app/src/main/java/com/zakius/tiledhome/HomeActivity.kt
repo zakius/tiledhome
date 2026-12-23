@@ -11,11 +11,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.UserManager
 import android.provider.MediaStore
 import android.provider.Settings
@@ -120,6 +124,7 @@ class HomeActivity : Activity() {
     override fun onDestroy() {
         apps.onChange = {}
         worker.shutdown()
+        loader.shutdown()
         super.onDestroy()
     }
 
@@ -129,6 +134,7 @@ class HomeActivity : Activity() {
         if (shown !== layout) showLayout()
         listenForWidgets()
         redrawWidgets()
+        root.post(loadWidgets)
     }
 
     override fun onStop() {
@@ -141,16 +147,24 @@ class HomeActivity : Activity() {
         appsPage()?.reset()
     }
 
-    /** Listens to the broadcasts that the widgets on the pages need, if any. */
+    /** The kinds of widgets on the pages. */
+    private fun widgets() = layout.pages.flatMap { it.tiles }.mapNotNull { Widgets[it.widget] }.distinct()
+
+    /** Listens to the broadcasts and content changes that the widgets on the pages need, if any. */
     private fun listenForWidgets() {
         stopListening()
-        val actions = layout.pages.flatMap { it.tiles }.mapNotNull { Widgets[it.widget] }.flatMap { it.redrawOn }
+        // Android refuses to watch content that the app mayn't read.
+        widgets().filter { it.isAllowed(this) }.mapNotNull { it.source }
+            .forEach { contentResolver.registerContentObserver(it, true, content) }
+        val actions = widgets().flatMap { it.redrawOn }
         if (actions.isEmpty()) return
         registerReceiver(clock, IntentFilter().apply { actions.distinct().forEach(::addAction) })
         listening = true
     }
 
     private fun stopListening() {
+        contentResolver.unregisterContentObserver(content)
+        root.removeCallbacks(loadWidgets)
         if (listening) unregisterReceiver(clock)
         listening = false
     }
@@ -158,6 +172,26 @@ class HomeActivity : Activity() {
     private var listening = false
     private val clock = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = redrawWidgets()
+    }
+
+    private val content = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        // A calendar sync reports many changes in a row.
+        override fun onChange(selfChange: Boolean) {
+            root.removeCallbacks(loadWidgets)
+            root.postDelayed(loadWidgets, 300)
+        }
+    }
+
+    /** Separate from [worker], which a slow calendar would keep from opening the menu. */
+    private val loader = Executors.newSingleThreadExecutor()
+
+    private val loadWidgets = Runnable {
+        // A change reported before the listening stopped can still arrive after it.
+        if (isDestroyed) return@Runnable
+        for (widget in widgets()) {
+            if (widget.source == null || !widget.isAllowed(this)) continue
+            loader.execute { if (widget.load(applicationContext)) runOnUiThread(::redrawWidgets) }
+        }
     }
 
     private fun redrawWidgets() {
@@ -298,8 +332,30 @@ class HomeActivity : Activity() {
     fun open(tile: Tile, bounds: RectF) {
         if (tile.app != null) return open(tile.app, bounds)
         if (tile.folder != null) return folder.show(pager.current, tile, bounds)
-        val intent = Widgets[tile.widget]?.open(this) ?: return
-        openActivity(intent)
+        val widget = Widgets[tile.widget] ?: return
+        if (!widget.isAllowed(this)) return askFor(widget.permission!!, ASK_AFTER_TAP)
+        openActivity(widget.open(this) ?: return)
+    }
+
+    // Permissions of widgets
+
+    private var refusedBefore = false
+
+    private fun askFor(permission: String, request: Int) {
+        refusedBefore = shouldShowRequestPermissionRationale(permission)
+        requestPermissions(arrayOf(permission), request)
+    }
+
+    override fun onRequestPermissionsResult(request: Int, permissions: Array<String>, results: IntArray) {
+        val permission = permissions.firstOrNull() ?: return
+        if (results.first() == PackageManager.PERMISSION_GRANTED) {
+            listenForWidgets()
+            redrawWidgets()
+            loadWidgets.run()
+        } else if (request == ASK_AFTER_TAP && !refusedBefore && !shouldShowRequestPermissionRationale(permission)) {
+            // Android stops asking after two refusals. Then only its settings can allow it.
+            openActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }
     }
 
     fun open(id: AppId, bounds: RectF) {
@@ -506,6 +562,7 @@ class HomeActivity : Activity() {
         val tile = Tile(0, 0, widget.w, widget.h, widget = widget.id)
         layout = layout.plusTile(page, Grid.place(layout.pages[page].tiles, tile, layout.columns))
         listenForWidgets()
+        if (widget.isAllowed(this)) loadWidgets.run() else askFor(widget.permission!!, ASK)
     }
 
     private fun showPagesMenu(page: Int, anchor: RectF) {
@@ -636,6 +693,8 @@ class HomeActivity : Activity() {
 
     private companion object {
         const val PICK_ICON = 1
+        const val ASK = 2
+        const val ASK_AFTER_TAP = 3
         const val ICON_APP = "app"
         const val ICON_TILE = "tile"
     }

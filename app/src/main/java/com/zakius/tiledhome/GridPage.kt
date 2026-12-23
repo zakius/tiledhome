@@ -279,7 +279,7 @@ open class GridPage(home: HomeActivity) : ScrollPage(home) {
         shade(widgetPaint, titleSize)
         val node = RenderNode(widget.id)
         node.setPosition(bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt())
-        widget.draw(context, node.beginRecording(), bounds.width(), bounds.height(), widgetPaint)
+        widget.draw(context, node.beginRecording(), bounds.width(), bounds.height(), cellWidth, widgetPaint)
         node.endRecording()
         return node
     }

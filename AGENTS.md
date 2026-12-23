@@ -4,7 +4,8 @@ An Android launcher for zakius, who asked for it to be fast, light, reliable and
 
 - No dependencies besides Kotlin's standard library, and no Compose. Android kills the home screen when memory runs low, so its cold start is seen often.
 - A page is one view that draws its tiles, not a view per tile. Overlays (menu, folder, drag) are views in the home window, because opening a window takes longer than a frame.
-- Nothing runs while the home screen is hidden. A widget has no timer: it names the broadcasts after which it is out of date (`Widgets.kt`).
+- Nothing runs while the home screen is hidden. A widget has no timer: it names the broadcasts after which it is out of date, and the content it reads (`Widgets.kt`).
+- Calendar events stay in memory. Saved to a file, they would also end up in Android's cloud backup of the app.
 - Tiles never move by themselves. The one exception is lowering the column count, which moves only the tiles that no longer fit.
 - The first frame shows what was saved last time (`apps.tsv`, the icon cache). Work that asks Android for anything comes after it.
 

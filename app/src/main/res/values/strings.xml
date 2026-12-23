@@ -38,8 +38,15 @@
 
     <!-- Widgets -->
     <string name="widget_clock">Clock</string>
+    <string name="widget_time">Clock without date</string>
+    <string name="widget_calendar">Calendar</string>
     <string name="widget_battery">Battery</string>
     <string name="widget_month">Month</string>
+    <string name="allow_calendar">Tap to show events</string>
+    <string name="no_events">No events for a week</string>
+    <string name="no_event_title">No title</string>
+    <string name="today">Today</string>
+    <string name="until">Until %s</string>
 
     <!-- Folders -->
     <string name="folder_name">Folder name</string>
@@ -84,7 +91,8 @@
     <string name="app_missing">App not installed</string>
     <string name="clock_spoken">%1$s, next alarm %2$s</string>
     <string name="battery_spoken">Battery, %d percent</string>
-    <string name="month_spoken">Calendar, %s</string>
+    <string name="calendar_spoken">Calendar, %s</string>
+    <string name="month_spoken">Month, %s</string>
     <!-- In the order of Menu.colors -->
     <string-array name="color_names">
         <item>No color</item>
