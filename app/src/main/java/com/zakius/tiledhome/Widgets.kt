@@ -58,8 +58,11 @@ abstract class Widget(val id: String, val title: Int, val w: Int, val h: Int) {
     fun isAllowed(context: Context) =
         permission?.let { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } ?: true
 
-    /** Draws the tile into [width] by [height] pixels. [paint] is set up for the tile's text color. */
-    abstract fun draw(context: Context, canvas: Canvas, width: Float, height: Float, paint: TextPaint)
+    /**
+     * Draws the tile into [width] by [height] pixels, on a grid with cells of [cell] pixels. [paint] is set up for the
+     * tile's text color.
+     */
+    abstract fun draw(context: Context, canvas: Canvas, width: Float, height: Float, cell: Float, paint: TextPaint)
 
     /** What a screen reader says for the tile. */
     abstract fun describe(context: Context): String
@@ -108,7 +111,7 @@ val TimeWidget = Clock("time", R.string.widget_time, 4, 2, withDate = false)
 class Clock(id: String, title: Int, w: Int, h: Int, private val withDate: Boolean) : Widget(id, title, w, h) {
     override val redrawOn = dayChanges + Intent.ACTION_TIME_TICK + AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED
 
-    override fun draw(context: Context, canvas: Canvas, width: Float, height: Float, paint: TextPaint) {
+    override fun draw(context: Context, canvas: Canvas, width: Float, height: Float, cell: Float, paint: TextPaint) {
         val locale = Locale.getDefault()
         val time = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
         paint.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
@@ -154,7 +157,7 @@ class Clock(id: String, title: Int, w: Int, h: Int, private val withDate: Boolea
 object BatteryWidget : Widget("battery", R.string.widget_battery, 1, 1) {
     override val redrawOn = listOf(Intent.ACTION_BATTERY_CHANGED)
 
-    override fun draw(context: Context, canvas: Canvas, width: Float, height: Float, paint: TextPaint) {
+    override fun draw(context: Context, canvas: Canvas, width: Float, height: Float, cell: Float, paint: TextPaint) {
         val battery = battery(context) ?: return
         val percent = percent(battery)
         val charging = battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
@@ -197,7 +200,7 @@ private fun calendarApp(): Intent = Intent.makeMainSelectorActivity(Intent.ACTIO
 object MonthWidget : Widget("month", R.string.widget_month, 4, 3) {
     override val redrawOn = dayChanges
 
-    override fun draw(context: Context, canvas: Canvas, width: Float, height: Float, paint: TextPaint) {
+    override fun draw(context: Context, canvas: Canvas, width: Float, height: Float, cell: Float, paint: TextPaint) {
         val locale = Locale.getDefault()
         val today = LocalDate.now()
         val first = today.withDayOfMonth(1)
@@ -289,8 +292,9 @@ object CalendarWidget : Widget("calendar", R.string.widget_calendar, 4, 2) {
 
     private fun titleOf(context: Context, event: Event) = event.title.ifEmpty { context.getString(R.string.no_event_title) }
 
-    override fun draw(context: Context, canvas: Canvas, width: Float, height: Float, paint: TextPaint) {
-        val sp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 1f, context.resources.displayMetrics)
+    override fun draw(context: Context, canvas: Canvas, width: Float, height: Float, cell: Float, paint: TextPaint) {
+        // The user's text size, but larger on the large cells of a tablet.
+        val sp = maxOf(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 1f, context.resources.displayMetrics), cell / 90)
         // A tile too narrow for events shows only the date.
         val onlyDate = width < 100 * sp
         val side = if (onlyDate) width else minOf(height, width / 3)
