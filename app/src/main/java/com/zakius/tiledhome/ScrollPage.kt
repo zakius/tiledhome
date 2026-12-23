@@ -37,7 +37,8 @@ abstract class ScrollPage(protected val home: HomeActivity) : View(home) {
     fun scrollBy(dy: Float) = scrollTo(scroll + dy)
 
     fun scrollTo(y: Float) {
-        val new = y.coerceIn(0f, maxScroll)
+        // Before the first layout a page has no size yet, and the home button can already be pressed.
+        val new = if (width == 0) 0f else y.coerceIn(0f, maxScroll)
         if (new == scroll) return
         scroll = new
         invalidate()
