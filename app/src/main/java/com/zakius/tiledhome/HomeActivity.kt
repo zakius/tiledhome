@@ -25,6 +25,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -84,6 +85,7 @@ class HomeActivity : Activity() {
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         root = FrameLayout(this)
         root.addView(pager)
@@ -280,6 +282,7 @@ class HomeActivity : Activity() {
             pager.addView(if (wanted[i]) kept ?: AppsPage(this) else GridPage(this), i)
         }
         if (pager.current >= pager.childCount) pager.jump(pager.childCount - 1)
+        for (i in wanted.indices) pager.getChildAt(i).accessibilityPaneTitle = getString(R.string.page_spoken, i + 1, wanted.size)
         passInsets()
     }
 
@@ -417,6 +420,14 @@ class HomeActivity : Activity() {
         }
     }
 
+    /** Keeps screen readers out of what is under an open menu or folder. */
+    fun hideWhatIsCovered() {
+        val hidden = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        val shown = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        pager.importantForAccessibility = if (menu.active || folder.active) hidden else shown
+        folder.importantForAccessibility = if (menu.active) hidden else shown
+    }
+
     /** Whether a tile shows its corners for resizing. */
     val canResize get() = resize.active
 
@@ -455,6 +466,11 @@ class HomeActivity : Activity() {
                 layout = layout.plusTile(page, Grid.place(layout.pages[page].tiles, Tile(0, 0, 1, 1, app = id), layout.columns))
             },
             item(R.string.change_icon) { pickIcon(id, null, null) },
+            if (id in layout.hidden) {
+                item(R.string.unhide) { layout = layout.copy(hidden = layout.hidden - id) }
+            } else {
+                item(R.string.hide) { changeWithUndo(R.string.app_hidden) { it.copy(hidden = it.hidden + id) } }
+            },
         ) + appItems(id, bounds)
         menu.show(bounds, items)
     }
@@ -543,7 +559,10 @@ class HomeActivity : Activity() {
             action()
         }
         notice.removeCallbacks(hideNotice)
-        notice.postDelayed(hideNotice, millis)
+        // Longer for those who told Android that they need it.
+        val time = getSystemService(AccessibilityManager::class.java)
+            .getRecommendedTimeoutMillis(millis.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
+        notice.postDelayed(hideNotice, time.toLong())
     }
 
     // Icons

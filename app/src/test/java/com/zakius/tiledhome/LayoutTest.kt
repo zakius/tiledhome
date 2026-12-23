@@ -17,11 +17,17 @@ class LayoutTest {
         ),
         home = 1, columns = 7, iconPercent = 90, showTitles = true, tileColor = -1, iconPack = "p",
         appIcons = mapOf(maps.toString() to "file:a.png", work.toString() to "app"),
+        hidden = setOf(maps, work),
     )
 
     @Test fun survivesJson() {
         assertEquals(layout, Layout.fromJson(JSONObject(layout.toJson().toString())))
         assertEquals(Layout(listOf(Page())), Layout.fromJson(JSONObject(Layout(listOf(Page())).toJson().toString())))
+    }
+
+    @Test fun readsLayoutsFromBeforeAppsCouldBeHidden() {
+        val old = layout.toJson().apply { remove("hidden") }
+        assertEquals(layout.copy(hidden = emptySet()), Layout.fromJson(JSONObject(old.toString())))
     }
 
     @Test fun refusesLayoutsThatWouldBreakTheLauncher() {
@@ -58,6 +64,7 @@ class LayoutTest {
         val left = layout.withoutPackage("com.maps", 0)
         assertEquals(listOf(work, work), left.pages.flatMap { it.tiles }.mapNotNull { it.app })
         assertEquals(setOf(work.toString()), left.appIcons.keys)
+        assertEquals(setOf(work), left.hidden)
     }
 
     @Test fun appsJoinIntoFolders() {

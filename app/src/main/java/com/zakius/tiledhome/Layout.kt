@@ -65,6 +65,8 @@ data class Layout(
     val iconPack: String? = null,
     /** Icons chosen for an app, for the app list and for tiles without their own. Keyed by [AppId] as text. */
     val appIcons: Map<String, String> = emptyMap(),
+    /** Apps left out of the app list. A search still finds them. */
+    val hidden: Set<AppId> = emptySet(),
 ) {
     fun withPage(index: Int, page: Page) = copy(pages = pages.toMutableList().also { it[index] = page })
 
@@ -105,6 +107,7 @@ data class Layout(
                 })
             },
             appIcons = appIcons.filterKeys { !gone(AppId.parse(it)) },
+            hidden = hidden.filterNot(::gone).toSet(),
         )
     }
 
@@ -117,6 +120,7 @@ data class Layout(
         .put("tileColor", tileColor)
         .putOpt("iconPack", iconPack)
         .put("appIcons", JSONObject(appIcons))
+        .put("hidden", JSONArray(hidden.map { it.toString() }))
         .put("pages", JSONArray(pages.map { page ->
             JSONObject().put("appList", page.appList).put("tiles", JSONArray(page.tiles.map { tile ->
                 JSONObject()
@@ -161,7 +165,7 @@ data class Layout(
                         tile.getInt("x"), tile.getInt("y"), tile.getInt("w"), tile.getInt("h"),
                         app = tile.text("app")?.let(AppId::parse),
                         widget = tile.text("widget"),
-                        folder = tile.optJSONArray("folder")?.let { apps -> List(apps.length()) { AppId.parse(apps.getString(it)) } },
+                        folder = tile.optJSONArray("folder")?.apps(),
                         title = tile.text("title"),
                         icon = tile.text("icon"),
                         showTitle = if (tile.has("showTitle")) tile.getBoolean("showTitle") else null,
@@ -179,10 +183,13 @@ data class Layout(
                 tileColor = json.getInt("tileColor"),
                 iconPack = json.text("iconPack"),
                 appIcons = icons.keys().asSequence().associateWith { icons.getString(it) },
+                // Not in layouts from before 0.1.3.
+                hidden = json.optJSONArray("hidden")?.apps().orEmpty().toSet(),
             ).checked()
         }
 
         private fun JSONObject.text(name: String) = if (has(name)) getString(name) else null
+        private fun JSONArray.apps() = List(length()) { AppId.parse(getString(it)) }
         private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
     }
 }

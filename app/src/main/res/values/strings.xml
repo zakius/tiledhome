@@ -12,6 +12,8 @@
     <string name="app_info">App info</string>
     <string name="uninstall">Uninstall</string>
     <string name="home_screen">Home screen options</string>
+    <string name="hide">Hide from this list</string>
+    <string name="unhide">Show in this list</string>
     <string name="take_out">Take out of folder</string>
     <string name="add_to_home">Add to home screen</string>
     <string name="add_widget">Add widget</string>
@@ -30,6 +32,7 @@
     <string name="undo_notice">%s. Tap to undo.</string>
     <string name="tile_removed">Tile removed</string>
     <string name="page_removed">Page removed</string>
+    <string name="app_hidden">Hidden, but search still finds it</string>
     <string name="make_default">Tap to make Tiled Home your home screen.</string>
     <string name="cannot_open">Can\'t open this</string>
 
@@ -72,4 +75,33 @@
     <string name="picture">Picture</string>
     <string name="picture_failed">Couldn\'t open this picture</string>
     <string name="search_icons">Search icons</string>
+
+    <!-- Only for screen readers -->
+    <string name="page_spoken">Page %1$d of %2$d</string>
+    <string name="menu">Menu</string>
+    <string name="folder">Folder</string>
+    <string name="folder_spoken">%s, folder</string>
+    <string name="app_missing">App not installed</string>
+    <string name="clock_spoken">%1$s, next alarm %2$s</string>
+    <string name="battery_spoken">Battery, %d percent</string>
+    <string name="month_spoken">Calendar, %s</string>
+    <!-- In the order of Menu.colors -->
+    <string-array name="color_names">
+        <item>No color</item>
+        <item>Cyan</item>
+        <item>Cobalt</item>
+        <item>Indigo</item>
+        <item>Violet</item>
+        <item>Magenta</item>
+        <item>Red</item>
+        <item>Orange</item>
+        <item>Yellow</item>
+        <item>Green</item>
+        <item>Emerald</item>
+        <item>Teal</item>
+        <item>Steel</item>
+        <item>Dark gray</item>
+        <item>See-through black</item>
+        <item>See-through white</item>
+    </string-array>
 </resources>

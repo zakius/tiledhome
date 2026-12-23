@@ -8,6 +8,7 @@ An Android home screen with a dense grid of square tiles, in the spirit of Windo
 - **Any number of pages.** The A to Z app list is a page too: move it, or remove it.
 - **Folders**, and app shortcuts when you hold an icon.
 - **Widgets:** a clock with the next alarm, the battery and a month calendar. It doesn't show widgets from other apps.
+- **TalkBack** reads the pages, folders, menus and the app list.
 - **Backup** of pages, settings and icons to a file.
 
 Tiled Home needs Android 10 or later. It has no internet permission, runs no background service and wakes nothing up.
@@ -23,6 +24,7 @@ Download the APK from [Releases](https://github.com/zakius/tiledhome/releases/la
 - Drag a tile to the screen edge to turn the page, and past the last page to add one.
 - Hold an empty spot to add widgets, arrange pages or open the settings.
 - In the app list, tap the letter at the bottom left to jump to another letter.
+- Hold an app in the list to hide it. Search still finds hidden apps; hold one there to show it again.
 
 ## Home gesture
 
