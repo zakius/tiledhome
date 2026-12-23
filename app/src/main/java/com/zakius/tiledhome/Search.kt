@@ -15,6 +15,9 @@ object Search {
         if (folded.startsWith(query)) return 0
         val words = folded.split(' ', '-', '.', ':', '_').filter { it.isNotEmpty() }
         if (words.any { it.startsWith(query) }) return 1
+        // "g m" and "go ma" find "Google Maps".
+        val parts = query.split(' ').filter { it.isNotEmpty() }
+        if (parts.size > 1 && parts.all { part -> words.any { it.startsWith(part) } }) return 1
         if (words.joinToString("") { it.take(1) }.startsWith(query)) return 2
         return if (folded.contains(query)) 3 else -1
     }

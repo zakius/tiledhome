@@ -75,6 +75,8 @@ class IconPickerActivity : Activity() {
             columnWidth = cell
             numColumns = GridView.AUTO_FIT
             isFastScrollEnabled = true
+            // Packs are often all white or all black; both show on this.
+            setBackgroundColor(0xFF707070.toInt())
             setOnItemClickListener { _, _, position, _ -> finishWith("pack:${pack!!.pkg}/${shown[position]}") }
         }
         setContentView(LinearLayout(this).apply {

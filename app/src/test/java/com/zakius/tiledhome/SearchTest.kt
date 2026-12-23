@@ -19,6 +19,11 @@ class SearchTest {
         )
     }
 
+    @Test fun everyWordOfTheSearchHasToStartAWord() {
+        assertEquals(listOf("Google Maps"), find("go ma", "Google Maps", "Google", "Gmail"))
+        assertEquals(listOf("Google Maps"), find("maps go", "Google Maps", "Google", "Gmail"))
+    }
+
     @Test fun anEmptySearchKeepsEverything() {
         assertEquals(listOf("B", "A"), find(" ", "B", "A"))
     }

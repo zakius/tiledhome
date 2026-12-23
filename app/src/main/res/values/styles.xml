@@ -11,5 +11,9 @@
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 
-    <style name="Settings" parent="android:Theme.DeviceDefault.DayNight" />
+    <style name="Settings" parent="android:Theme.DeviceDefault.DayNight">
+        <!-- Dark status bar icons on the light theme. -->
+        <item name="android:windowLightStatusBar">?android:attr/isLightTheme</item>
+        <item name="android:windowLightNavigationBar">?android:attr/isLightTheme</item>
+    </style>
 </resources>

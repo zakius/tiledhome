@@ -52,7 +52,6 @@ class HomeActivity : Activity() {
     private lateinit var notice: TextView
 
     private var shown: Layout? = null
-    private var started = false
     private val bars = Rect()
     private var keyboard = 0
 
@@ -122,7 +121,6 @@ class HomeActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        started = true
         // The settings may have changed it.
         if (shown !== layout) showLayout()
         listenForWidgets()
@@ -131,7 +129,7 @@ class HomeActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
-        started = false
+        away = true
         stopListening()
         menu.close()
         resize.end()
@@ -162,6 +160,17 @@ class HomeActivity : Activity() {
         for (grid in grids()) if (grid.page.tiles.any { it.widget != null }) grid.invalidate()
     }
 
+    /**
+     * True from leaving the home screen until it is back in front. Neither the activity's state nor its focus tells that
+     * during a swipe home: it starts this activity while the app still shows, and holds the focus on the home screen too.
+     */
+    private var away = false
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) away = false
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val gesture = HomeGesture.from(intent)
@@ -171,7 +180,7 @@ class HomeActivity : Activity() {
             page?.iconBounds(gesture.app.packageName, user)?.let(gesture::answer)
         }
         // Leaving an app shows the page it was opened from. Home on the home screen itself goes to the home page.
-        if (started) goHome()
+        if (!away) goHome()
     }
 
     private fun goHome() {
