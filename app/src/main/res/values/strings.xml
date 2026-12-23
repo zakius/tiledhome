@@ -12,6 +12,8 @@
     <string name="app_info">App info</string>
     <string name="uninstall">Uninstall</string>
     <string name="home_screen">Home screen options</string>
+    <string name="hide">Hide from this list</string>
+    <string name="unhide">Show in this list</string>
     <string name="take_out">Take out of folder</string>
     <string name="add_to_home">Add to home screen</string>
     <string name="add_widget">Add widget</string>
@@ -30,6 +32,7 @@
     <string name="undo_notice">%s. Tap to undo.</string>
     <string name="tile_removed">Tile removed</string>
     <string name="page_removed">Page removed</string>
+    <string name="app_hidden">Hidden, but search still finds it</string>
     <string name="make_default">Tap to make Tiled Home your home screen.</string>
     <string name="cannot_open">Can\'t open this</string>
 

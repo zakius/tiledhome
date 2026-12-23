@@ -134,6 +134,7 @@ class AppList(home: HomeActivity, private val onLetter: (String) -> Unit) : Scro
     private val pressPaint = Paint().apply { color = 0x33FFFFFF }
 
     private var apps = emptyList<InstalledApp>()
+    private var hidden = emptySet<AppId>()
     private var shownIcons: Pair<String?, Map<String, String>>? = null
     private var rows = emptyList<Row>()
     private var pressed: Row? = null
@@ -148,15 +149,16 @@ class AppList(home: HomeActivity, private val onLetter: (String) -> Unit) : Scro
             scrollTo(0f)
         }
 
-    val letters get() = apps.map { it.letter }.distinct()
+    val letters get() = apps.filter { it.id !in hidden }.map { it.letter }.distinct()
 
     override val maxScroll: Float
         get() = ((rows.lastOrNull()?.bottom ?: 0f) - (height - paddingTop - paddingBottom)).coerceAtLeast(0f)
 
     fun show(apps: List<InstalledApp>, layout: Layout, force: Boolean) {
         val icons = layout.iconPack to layout.appIcons
-        if (!force && apps === this.apps && icons == shownIcons) return
+        if (!force && apps === this.apps && icons == shownIcons && layout.hidden == hidden) return
         this.apps = apps
+        hidden = layout.hidden
         shownIcons = icons
         arrange()
     }
@@ -167,6 +169,7 @@ class AppList(home: HomeActivity, private val onLetter: (String) -> Unit) : Scro
         var y = 0f
         var letter = ""
         for (app in Search.filter(apps, query) { it.folded }) {
+            if (!filtering && app.id in hidden) continue
             if (!filtering && app.letter != letter) {
                 letter = app.letter
                 new += Row(null, letter, y, letterHeight)

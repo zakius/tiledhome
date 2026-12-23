@@ -466,6 +466,11 @@ class HomeActivity : Activity() {
                 layout = layout.plusTile(page, Grid.place(layout.pages[page].tiles, Tile(0, 0, 1, 1, app = id), layout.columns))
             },
             item(R.string.change_icon) { pickIcon(id, null, null) },
+            if (id in layout.hidden) {
+                item(R.string.unhide) { layout = layout.copy(hidden = layout.hidden - id) }
+            } else {
+                item(R.string.hide) { changeWithUndo(R.string.app_hidden) { it.copy(hidden = it.hidden + id) } }
+            },
         ) + appItems(id, bounds)
         menu.show(bounds, items)
     }
