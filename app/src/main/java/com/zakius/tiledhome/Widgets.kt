@@ -115,12 +115,16 @@ object BatteryWidget : Widget("battery", R.string.widget_battery, 1, 1) {
         val color = paint.color
         paint.alpha = 60
         canvas.drawCircle(x, y, radius, paint)
-        paint.color = if (percent <= 15 && !charging) 0xFFFF6B5E.toInt() else color
+        paint.color = when {
+            charging -> 0xFF7BD88F.toInt()
+            percent <= 15 -> 0xFFFF6B5E.toInt()
+            else -> color
+        }
         canvas.drawArc(x - radius, y - radius, x + radius, y + radius, -90f, percent * 3.6f, false, paint)
         paint.color = color
         paint.style = Paint.Style.FILL
         val inside = radius * 0.72f
-        canvas.fit(if (charging) "$percent⚡" else "$percent", x - inside, y - inside, x + inside, y + inside, paint)
+        canvas.fit("$percent", x - inside, y - inside, x + inside, y + inside, paint)
     }
 
     override fun open(context: Context) = Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
