@@ -1,7 +1,9 @@
 package com.zakius.tiledhome
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class LayoutTest {
@@ -20,6 +22,23 @@ class LayoutTest {
     @Test fun survivesJson() {
         assertEquals(layout, Layout.fromJson(JSONObject(layout.toJson().toString())))
         assertEquals(Layout(listOf(Page())), Layout.fromJson(JSONObject(Layout(listOf(Page())).toJson().toString())))
+    }
+
+    @Test fun refusesLayoutsThatWouldBreakTheLauncher() {
+        fun refused(change: (JSONObject) -> Unit) {
+            val json = JSONObject(layout.toJson().toString())
+            change(json)
+            assertThrows(Exception::class.java) { Layout.fromJson(json) }
+        }
+        fun tile(json: JSONObject) = json.getJSONArray("pages").getJSONObject(0).getJSONArray("tiles").getJSONObject(0)
+        refused { it.put("columns", 0) }
+        refused { it.put("iconPercent", 100_000) }
+        refused { it.put("pages", JSONArray()) }
+        refused { it.getJSONArray("pages").getJSONObject(0).put("appList", true) }
+        refused { it.put("appIcons", JSONObject().put("nonsense", "app")) }
+        refused { tile(it).put("icon", "pack:x") }
+        refused { tile(it).put("w", 0) }
+        refused { tile(it).put("x", 6) }
     }
 
     @Test fun homeStaysTheSamePageWhenPagesChange() {

@@ -36,6 +36,7 @@ class FolderView(private val home: HomeActivity) : FrameLayout(home) {
         setOnEditorActionListener { _, _, _ -> leaveName(); true }
     }
     private val grid: GridPage = object : GridPage(home) {
+        override val gridWidth get() = width
         override val cellHeight get() = rowHeight
 
         override fun tap(x: Float, y: Float) {
@@ -48,15 +49,6 @@ class FolderView(private val home: HomeActivity) : FrameLayout(home) {
             val held = tileAt(x, y) ?: return
             val at = onScreen(RectF(x, y, x, y))
             home.holdFolderApp(onPage, folder, held.app!!, onScreen(boundsOf(held)), at.left, at.top)
-        }
-
-        /** The rest of the touch goes on over the home screen, so it needs the screen's coordinates. */
-        override fun onHeldMove(event: MotionEvent) {
-            val at = onScreen(RectF(event.x, event.y, event.x, event.y))
-            val moved = MotionEvent.obtain(event)
-            moved.setLocation(at.left, at.top)
-            home.moveHeld(moved)
-            moved.recycle()
         }
     }
 

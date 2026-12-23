@@ -37,7 +37,7 @@ class IconPack(context: Context, val pkg: String) {
                 "iconback" -> backs += (1..9).mapNotNull { attribute("img$it") } + listOfNotNull(attribute("img"))
                 "iconmask" -> mask = attribute("img1") ?: attribute("img")
                 "iconupon" -> front = attribute("img1") ?: attribute("img")
-                "scale" -> scale = attribute("factor")?.toFloatOrNull() ?: 1f
+                "scale" -> scale = attribute("factor")?.toFloatOrNull()?.coerceIn(0.1f, 1.5f) ?: 1f
             }
         }
     }

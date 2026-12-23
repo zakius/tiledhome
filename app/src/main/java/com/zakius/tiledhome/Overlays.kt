@@ -229,6 +229,7 @@ class Resize(private val home: HomeActivity) : View(home) {
                 fixed = oppositeCorner(tile, grid.boundsOf(tile), event.x, event.y)
                 if (fixed == null) end()
             }
+            MotionEvent.ACTION_POINTER_UP -> if (event.actionIndex == 0) fixed = null
             MotionEvent.ACTION_MOVE -> {
                 val (x, y) = fixed ?: return true
                 val (column, row) = grid.cellAt(event.x, event.y)

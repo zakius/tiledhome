@@ -131,7 +131,29 @@ data class Layout(
             }))
         }))
 
+    /** Throws unless this is a layout the launcher could have made: a backup may have been edited or damaged. */
+    private fun checked(): Layout {
+        val tiles = pages.flatMap { it.tiles }
+        require(columns in COLUMNS && iconPercent in ICON_PERCENT)
+        require(pages.count { it.appList } <= 1)
+        require(tiles.all { it.x >= 0 && it.y in 0..MOST_ROWS && it.w >= 1 && it.h in 1..MOST_ROWS && it.x + it.w <= columns })
+        require(tiles.all { it.folder == null || it.folder.size > 1 })
+        require((tiles.mapNotNull { it.icon } + appIcons.values).all(iconChoice::matches))
+        appIcons.keys.forEach(AppId::parse)
+        return this
+    }
+
     companion object {
+        val COLUMNS = 3..14
+        val ICON_PERCENT = 40..100
+
+        /** Far more than anyone scrolls down, and few enough to never overflow. */
+        private const val MOST_ROWS = 10_000
+
+        /** What [Icons.get] takes as a choice. */
+        private val iconChoice = Regex("app|file:.+|pack:[^/]+/.+")
+
+        /** Throws if [json] doesn't hold a whole, valid layout. */
         fun fromJson(json: JSONObject): Layout {
             val pages = json.getJSONArray("pages").objects().map { page ->
                 Page(page.getJSONArray("tiles").objects().map { tile ->
@@ -157,7 +179,7 @@ data class Layout(
                 tileColor = json.getInt("tileColor"),
                 iconPack = json.text("iconPack"),
                 appIcons = icons.keys().asSequence().associateWith { icons.getString(it) },
-            )
+            ).checked()
         }
 
         private fun JSONObject.text(name: String) = if (has(name)) getString(name) else null

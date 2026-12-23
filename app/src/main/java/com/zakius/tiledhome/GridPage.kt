@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.RenderNode
 import android.text.TextPaint
 import android.text.TextUtils
 import kotlin.math.roundToInt
@@ -14,6 +15,9 @@ open class GridPage(home: HomeActivity) : ScrollPage(home) {
     private class Drawn(val tile: Tile, val bounds: RectF, val icon: RectF, val title: String?, val color: Int, val missing: Boolean) {
         var bitmap: Bitmap? = null
         val widget = Widgets[tile.widget]
+
+        /** What the widget last drew. It is drawn anew only when it is out of date, not for every frame. */
+        var picture: RenderNode? = null
 
         /** The apps shown on a folder. */
         val small = arrayOfNulls<Bitmap>(if (tile.folder == null) 0 else minOf(tile.folder.size, SMALL * tile.w * SMALL * tile.h))
@@ -55,9 +59,12 @@ open class GridPage(home: HomeActivity) : ScrollPage(home) {
     /** Lets the page scroll past its last tile, to make room for the one being moved. */
     var roomBelow = false
 
-    val cellWidth get() = (width - 2 * margin) / columns
+    /** What the columns share: the short side of the screen, so that tiles keep their size when a tablet is turned. */
+    protected open val gridWidth get() = minOf(width, height)
+    val cellWidth get() = (gridWidth - 2 * margin) / columns
     open val cellHeight get() = cellWidth
     private val columns get() = layout?.columns ?: 1
+    private val firstColumn get() = (width - columns * cellWidth) / 2
     private val room get() = (height - paddingTop - paddingBottom).toFloat()
 
     /** How many whole rows the screen shows. */
@@ -84,6 +91,7 @@ open class GridPage(home: HomeActivity) : ScrollPage(home) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = arrange()
 
     override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
+        if (left == paddingLeft && top == paddingTop && right == paddingRight && bottom == paddingBottom) return
         super.setPadding(left, top, right, bottom)
         arrange()
     }
@@ -109,16 +117,18 @@ open class GridPage(home: HomeActivity) : ScrollPage(home) {
             if (tile.folder != null) icon.set(bounds.left + 3 * gap, bounds.top + 3 * gap, bounds.right - 3 * gap, bounds.bottom - 3 * gap - room)
             Drawn(tile, bounds, icon, fitted, color, missing = tile.app != null && app == null)
         }
+        // Only the page on screen has to have its icons in the first frame.
+        val now = parent !is Pager || home.grid(home.pager.current) === this
         for (one in drawn) {
             one.tile.folder?.take(one.small.size)?.forEachIndexed { i, app ->
-                one.small[i] = home.icons.get(app, null, smallSize(one), now = true) {
+                one.small[i] = home.icons.get(app, null, smallSize(one), now) {
                     one.small[i] = it
                     invalidate()
                 }
             }
             val app = one.tile.app ?: continue
             if (one.missing || one.icon.width() < 1) continue
-            one.bitmap = home.icons.get(app, one.tile.icon, one.icon.width().toInt(), now = true) {
+            one.bitmap = home.icons.get(app, one.tile.icon, one.icon.width().toInt(), now) {
                 one.bitmap = it
                 invalidate()
             }
@@ -151,7 +161,7 @@ open class GridPage(home: HomeActivity) : ScrollPage(home) {
 
     /** The place of a tile on the page, before scrolling. */
     private fun cells(tile: Tile): RectF {
-        val left = margin + tile.x * cellWidth
+        val left = firstColumn + tile.x * cellWidth
         val top = firstRow + tile.y * cellHeight
         return RectF(left, top, left + tile.w * cellWidth, top + tile.h * cellHeight)
     }
@@ -161,7 +171,7 @@ open class GridPage(home: HomeActivity) : ScrollPage(home) {
 
     /** The column and row nearest to a tile's top left corner at a point on the screen. */
     fun cellAt(x: Float, y: Float) =
-        ((x - margin) / cellWidth).roundToInt() to ((y + scroll - firstRow) / cellHeight).roundToInt()
+        ((x - firstColumn) / cellWidth).roundToInt() to ((y + scroll - firstRow) / cellHeight).roundToInt()
 
     private fun at(x: Float, y: Float) = drawn.find { it.bounds.contains(x, y + scroll) }
 
@@ -221,14 +231,9 @@ open class GridPage(home: HomeActivity) : ScrollPage(home) {
             canvas.drawRect(bounds.left + gap, bounds.top + gap, bounds.right - gap, bounds.bottom - gap, fill)
         }
         if (one.widget != null) {
-            widgetPaint.reset()
-            widgetPaint.isAntiAlias = true
-            widgetPaint.color = 0xFFFFFFFF.toInt()
-            shade(widgetPaint, titleSize)
-            canvas.save()
-            canvas.translate(bounds.left, bounds.top)
-            one.widget.draw(context, canvas, bounds.width(), bounds.height(), widgetPaint)
-            canvas.restore()
+            // Android empties a node that has left the screen.
+            val picture = one.picture?.takeIf { it.hasDisplayList() } ?: record(one.widget, bounds).also { one.picture = it }
+            canvas.drawRenderNode(picture)
             return
         }
         if (one.missing) {
@@ -248,6 +253,23 @@ open class GridPage(home: HomeActivity) : ScrollPage(home) {
                 canvas.drawText(one.title, bounds.left + 5 * density, bounds.bottom - 6 * density, titlePaint)
             }
         }
+    }
+
+    private fun record(widget: Widget, bounds: RectF): RenderNode {
+        widgetPaint.reset()
+        widgetPaint.isAntiAlias = true
+        widgetPaint.color = 0xFFFFFFFF.toInt()
+        shade(widgetPaint, titleSize)
+        val node = RenderNode(widget.id)
+        node.setPosition(bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt())
+        widget.draw(context, node.beginRecording(), bounds.width(), bounds.height(), widgetPaint)
+        node.endRecording()
+        return node
+    }
+
+    fun redrawWidgets() {
+        drawn.forEach { it.picture = null }
+        if (drawn.any { it.widget != null }) invalidate()
     }
 
     companion object {

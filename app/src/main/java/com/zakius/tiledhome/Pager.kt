@@ -132,7 +132,8 @@ class Pager(context: Context) : ViewGroup(context) {
                 moveTo(offset + lastX - event.x)
                 lastX = event.x
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) {
+            // The first finger holds the page; a second one must not make it jump.
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_UP -> if (dragging && event.actionIndex == 0) {
                 dragging = false
                 val speed = velocity?.run { computeCurrentVelocity(1000); -xVelocity } ?: 0f
                 val nearest = (offset / width).roundToInt()

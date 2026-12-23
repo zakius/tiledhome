@@ -16,9 +16,9 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import org.json.JSONException
 import java.io.IOException
 import java.time.LocalDate
+import kotlin.concurrent.thread
 
 class SettingsActivity : Activity() {
     private val app get() = application as App
@@ -57,8 +57,8 @@ class SettingsActivity : Activity() {
                 startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME), SET_DEFAULT)
             }
         }
-        slider(R.string.columns, 3..14, layout.columns) { value -> change(clearIcons = true) { it.withColumns(value) } }
-        slider(R.string.icon_size, 40..100, layout.iconPercent, "%") { value ->
+        slider(R.string.columns, Layout.COLUMNS, layout.columns) { value -> change(clearIcons = true) { it.withColumns(value) } }
+        slider(R.string.icon_size, Layout.ICON_PERCENT, layout.iconPercent, "%") { value ->
             change(clearIcons = true) { it.copy(iconPercent = value) }
         }
         val pack = layout.iconPack?.let { IconPack.installed(this)[it] } ?: getString(R.string.no_icon_pack)
@@ -168,27 +168,33 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun backUp(file: Uri) = say(
-        try {
+    // Files can be in the cloud, so both read and write in the background.
+
+    private fun backUp(file: Uri) = thread {
+        val message = try {
             contentResolver.openOutputStream(file, "wt")!!.use { it.write(app.store.backup().toByteArray()) }
             R.string.backed_up
         } catch (_: IOException) {
             R.string.back_up_failed
-        },
-    )
+        }
+        runOnUiThread { say(message) }
+    }
 
-    private fun restore(file: Uri) = say(
-        try {
-            app.store.restore(contentResolver.openInputStream(file)!!.use { it.readBytes().decodeToString() })
-            app.icons.clear()
-            fill()
-            R.string.restored
-        } catch (_: IOException) {
-            R.string.restore_failed
-        } catch (_: JSONException) {
-            R.string.restore_failed
-        },
-    )
+    private fun restore(file: Uri) = thread {
+        val restored = try {
+            app.store.readBackup(contentResolver.openInputStream(file)!!.use { it.readBytes().decodeToString() })
+        } catch (_: Exception) {
+            // Any file can be picked, and there are as many ways to fail as kinds of files.
+            null
+        }
+        runOnUiThread {
+            if (restored != null) {
+                change(clearIcons = true) { restored }
+                fill()
+            }
+            say(if (restored != null) R.string.restored else R.string.restore_failed)
+        }
+    }
 
     private fun say(message: Int) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
