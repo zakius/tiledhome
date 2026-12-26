@@ -8,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -26,7 +27,10 @@ class SettingsActivity : Activity() {
     private val app get() = application as App
     private val density get() = resources.displayMetrics.density
     private lateinit var rows: LinearLayout
-    private var report: String? = null
+    private var packs: List<Pair<String, String>>? = null
+    private var lastCrash: String? = null
+    private var waitingForPacks = false
+    private lateinit var packName: TextView
 
     /** Changes a setting. Icons are kept per size and pack, so most changes start them afresh. */
     private fun change(clearIcons: Boolean = false, change: (Layout) -> Layout) {
@@ -43,15 +47,6 @@ class SettingsActivity : Activity() {
             addView(rows)
         }
         setContentView(scroller)
-        rows.post {
-            thread {
-                val saved = CrashLog.read(application) ?: return@thread
-                runOnUiThread {
-                    report = saved
-                    crashRow(saved)
-                }
-            }
-        }
     }
 
     override fun onStart() {
@@ -73,8 +68,15 @@ class SettingsActivity : Activity() {
         slider(R.string.icon_size, Layout.ICON_PERCENT, layout.iconPercent, "%") { value ->
             change(clearIcons = true) { it.copy(iconPercent = value) }
         }
-        val pack = layout.iconPack?.let { IconPack.installed(this)[it] } ?: getString(R.string.no_icon_pack)
-        row(R.string.icon_pack, pack) { choosePack() }
+        val none = getString(R.string.no_icon_pack)
+        val initialPack = when {
+            layout.iconPack == null -> none
+            packs != null -> packs!!.find { it.first == layout.iconPack }?.second ?: none
+            else -> "…"
+        }
+        packName = row(R.string.icon_pack, initialPack) { choosePack() }
+        packName.isSingleLine = true
+        packName.ellipsize = TextUtils.TruncateAt.END
         rows.addView(Switch(this).apply {
             setText(R.string.show_titles)
             textSize = 16f
@@ -96,7 +98,31 @@ class SettingsActivity : Activity() {
             // Many file apps don't know the type of a .json file.
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), RESTORE)
         }
-        report?.let(::crashRow)
+        lastCrash?.let(::crashRow)
+        waitingForPacks = false
+        val summary = packName
+        val needCrash = lastCrash == null
+        rows.post {
+            thread {
+                val found = IconPack.installed(this)
+                runOnUiThread {
+                    if (!summary.isAttachedToWindow || isFinishing) return@runOnUiThread
+                    packs = found
+                    summary.text = found.find { it.first == app.store.layout.iconPack }?.second ?: none
+                    if (waitingForPacks) {
+                        waitingForPacks = false
+                        if (hasWindowFocus()) choosePack()
+                    }
+                }
+                if (!needCrash) return@thread
+                val report = CrashLog.read(application) ?: return@thread
+                runOnUiThread {
+                    if (!summary.isAttachedToWindow || isFinishing || lastCrash != null) return@runOnUiThread
+                    lastCrash = report
+                    crashRow(report)
+                }
+            }
+        }
     }
 
     private fun crashRow(text: String) {
@@ -116,7 +142,11 @@ class SettingsActivity : Activity() {
         view.minimumHeight = (56 * density).toInt()
     }
 
-    private fun row(title: Int, detail: String, onClick: (() -> Unit)? = null) {
+    private fun row(title: Int, detail: String, onClick: (() -> Unit)? = null): TextView {
+        val summary = TextView(this).apply {
+            text = detail
+            textSize = 13f
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -126,10 +156,7 @@ class SettingsActivity : Activity() {
                 textSize = 16f
                 setTextColor(color(android.R.attr.textColorPrimary))
             })
-            addView(TextView(context).apply {
-                text = detail
-                textSize = 13f
-            })
+            addView(summary)
         }
         if (onClick != null) {
             val touch = TypedValue()
@@ -138,6 +165,7 @@ class SettingsActivity : Activity() {
             row.setOnClickListener { onClick() }
         }
         rows.addView(row)
+        return summary
     }
 
     private fun color(attribute: Int) = obtainStyledAttributes(intArrayOf(attribute)).run {
@@ -172,14 +200,20 @@ class SettingsActivity : Activity() {
     }
 
     private fun choosePack() {
-        val packs = IconPack.installed(this).toList().sortedBy { it.second.lowercase() }
-        val names = listOf(getString(R.string.no_icon_pack)) + packs.map { it.second }
+        val packs = packs
+        if (packs == null) {
+            waitingForPacks = true
+            return
+        }
+        val names = Array(packs.size + 1) { i ->
+            if (i == 0) getString(R.string.no_icon_pack) else packs[i - 1].second
+        }
         val current = packs.indexOfFirst { it.first == app.store.layout.iconPack } + 1
         AlertDialog.Builder(this).setTitle(R.string.icon_pack)
-            .setSingleChoiceItems(names.toTypedArray(), current) { dialog, i ->
+            .setSingleChoiceItems(names, current) { dialog, i ->
                 change(clearIcons = true) { it.copy(iconPack = packs.getOrNull(i - 1)?.first) }
+                packName.text = names[i]
                 dialog.dismiss()
-                fill()
             }.show()
     }
 

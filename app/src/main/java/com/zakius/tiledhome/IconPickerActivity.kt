@@ -29,7 +29,6 @@ import java.util.concurrent.Executors
 class IconPickerActivity : Activity() {
     private val density get() = resources.displayMetrics.density
     private val worker = Executors.newSingleThreadExecutor()
-    private lateinit var packs: List<Pair<String, String>>
 
     /** The pack on show and the names of its icons. */
     private var pack: IconPack? = null
@@ -39,7 +38,6 @@ class IconPickerActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        packs = IconPack.installed(this).toList().sortedBy { it.second.lowercase() }
 
         fun button(label: Int, onClick: () -> Unit) = Button(this, null, android.R.attr.buttonBarButtonStyle).apply {
             setText(label)
@@ -52,8 +50,24 @@ class IconPickerActivity : Activity() {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*"), PICTURE)
             })
         }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
+            addView(sources)
+        }
+        setContentView(content)
+        worker.execute {
+            val packs = IconPack.installed(this)
+            if (packs.isEmpty()) return@execute
+            runOnUiThread {
+                if (!isDestroyed && !isFinishing) showPacks(content, packs)
+            }
+        }
+    }
+
+    private fun showPacks(content: LinearLayout, packs: List<Pair<String, String>>) {
         val spinner = Spinner(this).apply {
-            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, packs.map { it.second })
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, Array(packs.size) { packs[it].second })
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = open(packs[position].first)
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -79,16 +93,9 @@ class IconPickerActivity : Activity() {
             setBackgroundColor(0xFF707070.toInt())
             setOnItemClickListener { _, _, position, _ -> finishWith("pack:${pack!!.pkg}/${shown[position]}") }
         }
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            fitsSystemWindows = true
-            addView(sources)
-            if (packs.isNotEmpty()) {
-                addView(spinner)
-                addView(search)
-                addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            }
-        })
+        content.addView(spinner)
+        content.addView(search)
+        content.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
     override fun onDestroy() {
