@@ -75,6 +75,7 @@
     <string name="back_up_failed">Couldn\'t save the backup</string>
     <string name="restored">Backup restored</string>
     <string name="restore_failed">Couldn\'t read this backup</string>
+    <string name="last_crash">Last crash or freeze</string>
 
     <!-- Icon picker -->
     <string name="usual_icon">Default</string>

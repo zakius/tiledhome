@@ -3,6 +3,8 @@ package com.zakius.tiledhome
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.role.RoleManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -24,6 +26,7 @@ class SettingsActivity : Activity() {
     private val app get() = application as App
     private val density get() = resources.displayMetrics.density
     private lateinit var rows: LinearLayout
+    private var report: String? = null
 
     /** Changes a setting. Icons are kept per size and pack, so most changes start them afresh. */
     private fun change(clearIcons: Boolean = false, change: (Layout) -> Layout) {
@@ -40,6 +43,15 @@ class SettingsActivity : Activity() {
             addView(rows)
         }
         setContentView(scroller)
+        rows.post {
+            thread {
+                val saved = CrashLog.read(application) ?: return@thread
+                runOnUiThread {
+                    report = saved
+                    crashRow(saved)
+                }
+            }
+        }
     }
 
     override fun onStart() {
@@ -83,6 +95,18 @@ class SettingsActivity : Activity() {
         row(R.string.restore, getString(R.string.restore_why)) {
             // Many file apps don't know the type of a .json file.
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), RESTORE)
+        }
+        report?.let(::crashRow)
+    }
+
+    private fun crashRow(text: String) {
+        row(R.string.last_crash, text.substringBefore('\n')) {
+            AlertDialog.Builder(this).setTitle(R.string.last_crash).setMessage(text)
+                .setPositiveButton(android.R.string.copy) { _, _ ->
+                    val clip = ClipData.newPlainText(getString(R.string.last_crash), text)
+                    getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                }
+                .setNegativeButton(android.R.string.cancel, null).show()
         }
     }
 
