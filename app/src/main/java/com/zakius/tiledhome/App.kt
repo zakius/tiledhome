@@ -12,6 +12,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         store = Store(this)
         icons = Icons(this, store)
         apps = Apps(this, store, icons)

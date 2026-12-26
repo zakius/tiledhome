@@ -81,10 +81,12 @@ class IconPack(context: Context, val pkg: String) {
 
         private val themeActions = listOf("org.adw.launcher.THEMES", "com.novalauncher.THEME")
 
-        /** The installed packs: package name to label. */
-        fun installed(context: Context): Map<String, String> {
+        /** Package name and label in display order. Queries the package manager, so call on a worker. */
+        fun installed(context: Context): List<Pair<String, String>> {
             val packs = themeActions.flatMap { context.packageManager.queryIntentActivities(Intent(it), 0) }
-            return packs.associate { it.activityInfo.packageName to it.loadLabel(context.packageManager).toString() }
+            return packs.distinctBy { it.activityInfo.packageName }
+                .map { it.activityInfo.packageName to it.loadLabel(context.packageManager).toString() }
+                .sortedBy { it.second.lowercase() }
         }
 
         /** "ComponentInfo{com.app/.Main}" as "com.app/com.app.Main", or null for entries such as ":BROWSER". */
