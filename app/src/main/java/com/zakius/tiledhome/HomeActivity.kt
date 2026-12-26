@@ -115,9 +115,11 @@ class HomeActivity : Activity() {
         }
         // After the first frame, which shows what was there last time.
         root.post {
+            if (isDestroyed) return@post
             // The apps are known by now if only the layout was lost.
             fillNewLayout()
             apps.refresh()
+            loader.execute { CrashLog.collect(application) }
         }
     }
 
